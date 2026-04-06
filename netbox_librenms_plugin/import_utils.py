@@ -10,7 +10,10 @@ This module provides functions for:
 """
 
 import logging
+import re
 from typing import List
+
+from django.db.models import QuerySet
 
 from core.choices import JobStatusChoices
 from dcim.models import Device, DeviceRole, DeviceType, Rack, Site, VirtualChassis
@@ -18,6 +21,8 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
+
+from netbox.netbox.dcim.models import Interface
 from virtualization.models import Cluster
 
 from .librenms_api import LibreNMSAPI
@@ -2215,7 +2220,7 @@ def create_virtual_chassis_with_members(master_device: Device, members_info: lis
                     logger.warning(f"Device with name '{member_name}' already exists, skipping VC member creation")
                     continue
 
-                Device.objects.create(
+                new_device: Device = Device.objects.create(
                     name=member_name,
                     device_type=master_device.device_type,
                     role=master_device.role,
@@ -2231,6 +2236,14 @@ def create_virtual_chassis_with_members(master_device: Device, members_info: lis
                 )
                 members_created += 1
                 position += 1
+
+                vc_ifaces: QuerySet[Interface] = new_device.vc_interfaces()
+                ifaces = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
+
+                for iface in ifaces:
+                    regex = r"/^(.*[^\d^/])\d*(.*)$/g"
+                    new_name = re.sub(regex, f"\\1{position}\\2", iface.name)
+                    iface.name = new_name
 
             # Validate member count
             expected_members = len([m for m in members_info if m.get("serial") != master_device.serial])
