@@ -2233,16 +2233,13 @@ def create_virtual_chassis_with_members(master_device: Device, members_info: lis
                 )
 
                 vc_ifaces: QuerySet[Interface] = new_device.vc_interfaces()
-                ifaces = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
+                ifaces: list[Interface] = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
 
                 for iface in ifaces:
                     regex = r"^(?P<base>[^0-9]+)(?P<number>[0-9]+)(?P<suffix>/.*)$"
                     if iface.name and re.match(regex, iface.name):
-                        new_name = re.sub(regex, rf"\g<base>{position}\g<suffix>", iface.name)
-                        logger.info(
-                            f"Updating interface name for device {new_device.name} from {iface.name} to {new_name}"
-                        )
-                        iface.name = new_name
+                        iface.name = re.sub(regex, rf"\g<base>{position}\g<suffix>", iface.name)
+                        iface.save()
 
                 members_created += 1
                 position += 1
