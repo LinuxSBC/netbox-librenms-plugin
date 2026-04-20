@@ -13,16 +13,13 @@ import logging
 import re
 from typing import List
 
-from django.db.models import QuerySet
-
 from core.choices import JobStatusChoices
-from dcim.models import Device, DeviceRole, DeviceType, Rack, Site, VirtualChassis
+from dcim.models import Device, DeviceRole, DeviceType, Interface, Rack, Site, VirtualChassis
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
-
-from netbox.netbox.dcim.models import Interface
 from virtualization.models import Cluster
 
 from .librenms_api import LibreNMSAPI
@@ -2234,16 +2231,21 @@ def create_virtual_chassis_with_members(master_device: Device, members_info: lis
                     comments=f"VC member (LibreNMS: {member.get('name', 'Unknown')})\n"
                     f"Auto-created from stack inventory",
                 )
-                members_created += 1
-                position += 1
 
                 vc_ifaces: QuerySet[Interface] = new_device.vc_interfaces()
                 ifaces = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
 
                 for iface in ifaces:
-                    regex = r"/^(.*[^\d^/])\d*(.*)$/g"
-                    new_name = re.sub(regex, f"\\1{position}\\2", iface.name)
-                    iface.name = new_name
+                    regex = r"^(?P<base>[^0-9]+)(?P<number>[0-9]+)(?P<suffix>/.*)$"
+                    if iface.name and re.match(regex, iface.name):
+                        new_name = re.sub(regex, rf"\g<base>{position}\g<suffix>", iface.name)
+                        logger.info(
+                            f"Updating interface name for device {new_device.name} from {iface.name} to {new_name}"
+                        )
+                        iface.name = new_name
+
+                members_created += 1
+                position += 1
 
             # Validate member count
             expected_members = len([m for m in members_info if m.get("serial") != master_device.serial])
