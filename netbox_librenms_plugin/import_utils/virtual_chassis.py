@@ -1,6 +1,7 @@
 """Virtual chassis detection, creation, and management."""
 
 import logging
+import re
 from typing import List
 
 from dcim.models import Device, VirtualChassis
@@ -422,7 +423,8 @@ def _sync_module_bay_counter(device: Device) -> None:
 
 
 def create_virtual_chassis_with_members(
-    master_device: Device, members_info: list, libre_device: dict, server_key: str | None = None
+    master_device: Device, members_info: list, libre_device: dict, server_key: str | None = None,
+    update_vc_iface_names: bool = False
 ) -> VirtualChassis:
     """
     Create Virtual Chassis and member devices from detection info.
@@ -434,6 +436,7 @@ def create_virtual_chassis_with_members(
         master_device: The imported device (becomes VC master)
         members_info: List of member dicts from VC detection
         libre_device: Original LibreNMS device data
+        update_vc_iface_names: Whether to update interface names to match the number of each device within the virtual chassis
 
     Returns:
         VirtualChassis: The created virtual chassis instance
@@ -576,7 +579,7 @@ def create_virtual_chassis_with_members(
                     logger.warning(f"Device with name '{member_name}' already exists, skipping VC member creation")
                     continue
 
-                Device.objects.create(
+                new_device: Device = Device.objects.create(
                     name=member_name,
                     device_type=master_device.device_type,
                     role=master_device.role,
@@ -590,6 +593,16 @@ def create_virtual_chassis_with_members(
                     comments=f"VC member (LibreNMS: {member.get('name', 'Unknown')})\n"
                     f"Auto-created from stack inventory",
                 )
+                if update_vc_iface_names:
+                    vc_ifaces = new_device.vc_interfaces()
+                    ifaces = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
+
+                    for iface in ifaces:
+                        regex = r"^(?P<base>[^0-9]+)[01](?P<suffix>/.*)$"
+                        if iface.name and re.match(regex, iface.name):
+                            iface.name = re.sub(regex, rf"\g<base>{chosen_pos}\g<suffix>", iface.name)
+                            iface.save()
+
                 members_created += 1
 
             # Validate member count

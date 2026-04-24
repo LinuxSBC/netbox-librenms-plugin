@@ -363,12 +363,20 @@
                     Strip domain
                 </label>
             </div>
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="update-vc-iface-names" name="update-vc-iface-names" {% if update_vc_iface_names %}checked{% endif %}
+                       data-bs-toggle="tooltip"
+                       title="Attempt to update Virtual Chassis member interface names to match their position in the stack (e.g., 'Gi1/0/1' → 'Gi2/0/1' for the second in a stack). Requires VC detection enabled.">
+                <label class="form-check-label small" for="update-vc-iface-names">
+                    Update VC interface names
+                </label>
+            </div>
         </div>
         <button type="button" class="btn btn-success" id="bulk-import-btn" disabled
           hx-post="{% url 'plugins:netbox_librenms_plugin:bulk_import_confirm' %}"
           hx-target="#htmx-modal-content"
           hx-swap="innerHTML"
-          hx-include="#import-selection-form, #use-sysname-toggle, #strip-domain-toggle">
+          hx-include="#import-selection-form, #use-sysname-toggle, #strip-domain-toggle, #update-vc-iface-names">
         <span class="d-inline-flex align-items-center gap-1">
           <i class="mdi mdi-download"></i>
           <span>Import Selected (<span id="import-count">0</span>)</span>

@@ -239,11 +239,15 @@ def bulk_import_devices_shared(
                         # Add to set BEFORE attempting creation to prevent race condition
                         processed_vc_domains.add(vc_domain)
                         try:
+                            update_vc_iface_names = (
+                                sync_options.get("update_vc_iface_names", False) if sync_options else False
+                            )
                             vc = create_virtual_chassis_with_members(
                                 result["device"],
                                 vc_data["members"],
                                 libre_device,
                                 server_key=api.server_key,
+                                update_vc_iface_names=update_vc_iface_names,
                             )
                             vc_created_count += 1
                             log_msg = f"Created VC '{vc.name}' during bulk import for device {device_id}"
