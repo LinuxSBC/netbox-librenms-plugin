@@ -1556,10 +1556,14 @@ def bulk_import_devices_shared(
                     if vc_domain not in processed_vc_domains:
                         processed_vc_domains.add(vc_domain)
                         try:
+                            update_vc_iface_names = (
+                                sync_options.get("update_vc_iface_names", True) if sync_options else True
+                            )
                             vc = create_virtual_chassis_with_members(
                                 result["device"],
                                 vc_data["members"],
                                 libre_device,
+                                update_vc_iface_names,
                             )
                             vc_created_count += 1
                             log_msg = f"Created VC '{vc.name}' during bulk import for device {device_id}"
@@ -2128,7 +2132,9 @@ def update_vc_member_suggested_names(vc_data: dict, master_name: str) -> dict:
     return vc_data
 
 
-def create_virtual_chassis_with_members(master_device: Device, members_info: list, libre_device: dict):
+def create_virtual_chassis_with_members(
+    master_device: Device, members_info: list, libre_device: dict, update_vc_iface_names: bool
+):
     """
     Create Virtual Chassis and member devices from detection info.
 
@@ -2139,6 +2145,7 @@ def create_virtual_chassis_with_members(master_device: Device, members_info: lis
         master_device: The imported device (becomes VC master)
         members_info: List of member dicts from VC detection
         libre_device: Original LibreNMS device data
+        update_vc_iface_names: Whether to update interface names to match the number of each device within the virtual chassis
 
     Returns:
         VirtualChassis: The created virtual chassis instance
@@ -2232,14 +2239,15 @@ def create_virtual_chassis_with_members(master_device: Device, members_info: lis
                     f"Auto-created from stack inventory",
                 )
 
-                vc_ifaces: QuerySet[Interface] = new_device.vc_interfaces()
-                ifaces: list[Interface] = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
+                if update_vc_iface_names:
+                    vc_ifaces: QuerySet[Interface] = new_device.vc_interfaces()
+                    ifaces: list[Interface] = [iface for iface in vc_ifaces if iface.device.pk == new_device.pk]
 
-                for iface in ifaces:
-                    regex = r"^(?P<base>[^0-9]+)(?P<number>[0-9]+)(?P<suffix>/.*)$"
-                    if iface.name and re.match(regex, iface.name):
-                        iface.name = re.sub(regex, rf"\g<base>{position}\g<suffix>", iface.name)
-                        iface.save()
+                    for iface in ifaces:
+                        regex = r"^(?P<base>[^0-9]+)[01](?P<suffix>/.*)$"
+                        if iface.name and re.match(regex, iface.name):
+                            iface.name = re.sub(regex, rf"\g<base>{position}\g<suffix>", iface.name)
+                            iface.save()
 
                 members_created += 1
                 position += 1
